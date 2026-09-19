@@ -72,7 +72,7 @@ public class NeteaseClient(
         params: Map<String, Any?>
     ): ApiResult<String> = withContext(Dispatchers.IO) {
         val eapiUrl = url.replace(Regex("""\w*api"""), "eapi")
-        val allCookies = snapshotCookies()
+        val allCookies = buildCookieMap()
         val header = buildEApiHeader(allCookies)
         val fullParams = buildMap {
             putAll(params)
@@ -84,7 +84,7 @@ public class NeteaseClient(
 
         val body = buildFormBody("params" to encrypted)
 
-        val request = buildRequest(eapiUrl, body)
+        val request = buildRequest(eapiUrl, body, allCookies)
         // Read raw bytes to avoid UTF-8 corruption of encrypted binary payloads
         executeAndSaveCookiesAsBytes(request).flatMap { rawBytes ->
             decryptEApiResponseBytes(rawBytes)
@@ -110,20 +110,25 @@ public class NeteaseClient(
 
     private fun snapshotCookies(): Map<String, String> = cookieMutationLock.withLock { cookies.toMap() }
 
+    private fun buildCookieMap(): Map<String, String> = LinkedHashMap<String, String>().apply {
+        putAll(DEFAULT_COOKIES)
+        putAll(snapshotCookies())
+    }.toMap()
+
     private fun buildEApiHeader(allCookies: Map<String, String>): Map<String, String> {
         val now = System.currentTimeMillis()
         val requestId = "${now}_${(Math.random() * 10000).toInt().toString().padStart(4, '0')}"
         return buildMap {
-            put("osver", allCookies["osver"] ?: "")
+            put("osver", allCookies["osver"] ?: DEFAULT_COOKIES["osver"] ?: "")
             put("deviceId", allCookies["deviceId"] ?: "")
-            put("appver", allCookies["appver"] ?: "8.10.10")
+            put("appver", allCookies["appver"] ?: DEFAULT_COOKIES["appver"] ?: "3.1.17.204416")
             put("versioncode", allCookies["versioncode"] ?: "140")
             put("mobilename", allCookies["mobilename"] ?: "")
             put("buildver", allCookies["buildver"] ?: (now / 1000).toString())
             put("resolution", allCookies["resolution"] ?: "1920x1080")
             put("__csrf", allCookies["__csrf"] ?: "")
-            put("os", allCookies["os"] ?: "android")
-            put("channel", allCookies["channel"] ?: "")
+            put("os", allCookies["os"] ?: DEFAULT_COOKIES["os"] ?: "pc")
+            put("channel", allCookies["channel"] ?: DEFAULT_COOKIES["channel"] ?: "netease")
             put("requestId", requestId)
             allCookies["MUSIC_U"]?.takeIf { it.isNotEmpty() }?.let { put("MUSIC_U", it) }
             allCookies["MUSIC_A"]?.takeIf { it.isNotEmpty() }?.let { put("MUSIC_A", it) }
@@ -137,9 +142,9 @@ public class NeteaseClient(
 
     private fun buildRequest(
         url: String,
-        body: String
+        body: String,
+        allCookies: Map<String, String>
     ): HttpRequest {
-        val allCookies = snapshotCookies()
         val cookieHeader = allCookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
         val ua = resolveUserAgent()
 
@@ -202,6 +207,12 @@ public class NeteaseClient(
     private fun resolveUserAgent(): String = (USER_AGENTS_MOBILE + USER_AGENTS_PC).random()
 
     private companion object {
+        val DEFAULT_COOKIES: Map<String, String> = mapOf(
+            "os" to "pc",
+            "appver" to "3.1.17.204416",
+            "osver" to "Microsoft-Windows-10-Professional-build-19045-64bit",
+            "channel" to "netease"
+        )
         val USER_AGENTS_MOBILE = listOf(
             "Mozilla/5.0 (iPhone; CPU iPhone OS 13_5_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.1.1 Mobile/15E148 Safari/604.1",
             "Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.0 Mobile/15E148 Safari/604.",

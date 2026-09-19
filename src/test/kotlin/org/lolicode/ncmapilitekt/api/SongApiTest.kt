@@ -59,6 +59,21 @@ internal class SongApiTest {
         assertNull(songs[1].privilege)
     }
 
+    @Test
+    fun `buildCookieMap includes default client cookies for lufs normalization`() {
+        val client = NeteaseClient()
+        val buildCookieMapMethod = client.javaClass.getDeclaredMethod("buildCookieMap").apply {
+            isAccessible = true
+        }
+        @Suppress("UNCHECKED_CAST")
+        val cookies = buildCookieMapMethod.invoke(client) as Map<String, String>
+
+        assertEquals("pc", cookies["os"])
+        assertEquals("3.1.17.204416", cookies["appver"])
+        assertEquals("Microsoft-Windows-10-Professional-build-19045-64bit", cookies["osver"])
+        assertEquals("netease", cookies["channel"])
+    }
+
     @Serializable
     private class SongDetailResponseStub : BaseResponse() {
         @SerialName("songs") var songs: List<Song>? = null
