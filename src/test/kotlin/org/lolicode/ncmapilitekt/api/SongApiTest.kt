@@ -7,6 +7,7 @@ import org.lolicode.ncmapilitekt.model.ApiResult
 import org.lolicode.ncmapilitekt.model.BaseResponse
 import org.lolicode.ncmapilitekt.model.Privilege
 import org.lolicode.ncmapilitekt.model.Song
+import org.lolicode.ncmapilitekt.model.SongUrl
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -72,6 +73,28 @@ internal class SongApiTest {
         assertEquals("3.1.17.204416", cookies["appver"])
         assertEquals("Microsoft-Windows-10-Professional-build-19045-64bit", cookies["osver"])
         assertEquals("netease", cookies["channel"])
+    }
+
+    @Test
+    fun `parses expi field from song url payload`() {
+        val raw = """
+            {
+              "code": 200,
+              "data": [
+                { "id": 101, "url": "https://music.example/101.mp3", "expi": 1200 }
+              ]
+            }
+        """.trimIndent()
+
+        val result = NeteaseClient().parseResponse<SongUrlResponseStub>(raw)
+
+        assertTrue(result is ApiResult.Success)
+        assertEquals(1200L, result.data.data?.single()?.expi)
+    }
+
+    @Serializable
+    private class SongUrlResponseStub : BaseResponse() {
+        @SerialName("data") var data: List<SongUrl>? = null
     }
 
     @Serializable
