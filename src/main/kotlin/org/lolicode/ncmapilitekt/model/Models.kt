@@ -206,8 +206,8 @@ public data class SongUrl(
     @SerialName("time") val duration: Long = 0,
     @SerialName("gain") val gain: Float? = null,
     @SerialName("peak") val peak: Float? = null,
-    @SerialName("expi") val expi: Long? = null,
-    @SerialName("freeTrialInfo") val freeTrialInfo: FreeTrialInfo? = null
+    @SerialName("freeTrialInfo") val freeTrialInfo: FreeTrialInfo? = null,
+    @SerialName("expi") val expi: Long? = null
 ) {
     @Serializable
     public data class FreeTrialInfo(

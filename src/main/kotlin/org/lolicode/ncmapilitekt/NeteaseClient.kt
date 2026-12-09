@@ -165,7 +165,11 @@ public class NeteaseClient(
         try {
             val response = http.send(request, HttpResponse.BodyHandlers.ofString())
             saveCookies(response)
-            ApiResult.Success(response.body())
+            if (response.statusCode() == 429) {
+                ApiResult.Error.Business(429, "HTTP 429 Too Many Requests")
+            } else {
+                ApiResult.Success(response.body())
+            }
         } catch (e: Exception) {
             ApiResult.Error.Transport(e)
         }
@@ -174,7 +178,11 @@ public class NeteaseClient(
         try {
             val response = http.send(request, HttpResponse.BodyHandlers.ofByteArray())
             saveCookies(response)
-            ApiResult.Success(response.body())
+            if (response.statusCode() == 429) {
+                ApiResult.Error.Business(429, "HTTP 429 Too Many Requests")
+            } else {
+                ApiResult.Success(response.body())
+            }
         } catch (e: Exception) {
             ApiResult.Error.Transport(e)
         }
