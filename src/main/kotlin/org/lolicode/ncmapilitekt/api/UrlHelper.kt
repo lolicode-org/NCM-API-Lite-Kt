@@ -189,23 +189,51 @@ private fun parseRouteAndId(uri: URI): RouteAndId {
     return RouteAndId(route = route, id = queryId ?: pathId)
 }
 
-/** Follows a short URL redirect and returns the final destination URL. */
-private suspend fun expandShortUrl(shortUrl: String): ApiResult<String> =
+/** Follows bounded Netease short-URL redirects reusing [NeteaseClient.http] and timeout. */
+internal suspend fun NeteaseClient.expandShortUrl(shortUrl: String): ApiResult<String> =
     withContext(Dispatchers.IO) {
         try {
-            val request = HttpRequest.newBuilder()
-                .uri(URI.create(shortUrl))
-                .method("HEAD", HttpRequest.BodyPublishers.noBody())
-                .build()
-            val response = HttpClient.newBuilder()
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .build()
-                .send(request, HttpResponse.BodyHandlers.discarding())
-            ApiResult.Success(response.uri().toString())
+            var current = URI.create(shortUrl)
+            repeat(5) {
+                val request = HttpRequest.newBuilder()
+                    .uri(current)
+                    .timeout(requestTimeout)
+                    .method("HEAD", HttpRequest.BodyPublishers.noBody())
+                    .build()
+                val response = http.send(request, HttpResponse.BodyHandlers.discarding())
+                val status = response.statusCode()
+                if (status == 429) {
+                    return@withContext ApiResult.Error.Business(429, "HTTP 429 Too Many Requests")
+                }
+                if (status in 500..599) {
+                    return@withContext ApiResult.Error.Business(status, "HTTP $status")
+                }
+                if (status !in 300..399) {
+                    return@withContext ApiResult.Success(current.toString())
+                }
+                val location = response.headers().firstValue("location").orElse(null)
+                    ?: return@withContext ApiResult.Success(current.toString())
+                val next = current.resolve(location)
+                val scheme = next.scheme?.lowercase()
+                val host = next.host?.lowercase()
+                if (scheme !in setOf("http", "https") || host == null || !isAllowedShortUrlRedirectHost(host)) {
+                    return@withContext ApiResult.Error.Transport(
+                        IllegalArgumentException("Disallowed redirect target: $next"),
+                        "Failed to expand short URL: $shortUrl",
+                    )
+                }
+                current = next
+            }
+            ApiResult.Success(current.toString())
         } catch (e: Exception) {
             ApiResult.Error.Transport(e, "Failed to expand short URL: $shortUrl")
         }
     }
+
+private fun isAllowedShortUrlRedirectHost(host: String): Boolean =
+    host == "163cn.tv" || host.endsWith(".163cn.tv") ||
+        host == "163.fm" || host.endsWith(".163.fm") ||
+        host == "163.com" || host.endsWith(".163.com")
 
 private val RESOURCE_ROUTES = setOf("song", "playlist", "album", "program", "dj", "djradio")
 

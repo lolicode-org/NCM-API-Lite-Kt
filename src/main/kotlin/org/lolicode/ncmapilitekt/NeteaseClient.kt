@@ -47,10 +47,12 @@ public class NeteaseClient(
         isLenient = true
     }
 
+    internal val requestTimeout: Duration = Duration.ofMillis(timeoutMs.coerceAtLeast(1L))
+
     internal val http: HttpClient = HttpClient.newBuilder()
         .apply {
             if (proxy != null) proxy(proxy)
-            connectTimeout(Duration.ofMillis(timeoutMs))
+            connectTimeout(requestTimeout)
         }
         .build()
 
@@ -150,6 +152,7 @@ public class NeteaseClient(
 
         return HttpRequest.newBuilder()
             .uri(URI.create(url))
+            .timeout(requestTimeout)
             .POST(HttpRequest.BodyPublishers.ofString(body))
             .header("Content-Type", "application/x-www-form-urlencoded")
             .header("User-Agent", ua)
@@ -165,10 +168,10 @@ public class NeteaseClient(
         try {
             val response = http.send(request, HttpResponse.BodyHandlers.ofString())
             saveCookies(response)
-            if (response.statusCode() == 429) {
-                ApiResult.Error.Business(429, "HTTP 429 Too Many Requests")
-            } else {
-                ApiResult.Success(response.body())
+            when (val status = response.statusCode()) {
+                429 -> ApiResult.Error.Business(429, "HTTP 429 Too Many Requests")
+                in 500..599 -> ApiResult.Error.Business(status, "HTTP $status")
+                else -> ApiResult.Success(response.body())
             }
         } catch (e: Exception) {
             ApiResult.Error.Transport(e)
@@ -178,10 +181,10 @@ public class NeteaseClient(
         try {
             val response = http.send(request, HttpResponse.BodyHandlers.ofByteArray())
             saveCookies(response)
-            if (response.statusCode() == 429) {
-                ApiResult.Error.Business(429, "HTTP 429 Too Many Requests")
-            } else {
-                ApiResult.Success(response.body())
+            when (val status = response.statusCode()) {
+                429 -> ApiResult.Error.Business(429, "HTTP 429 Too Many Requests")
+                in 500..599 -> ApiResult.Error.Business(status, "HTTP $status")
+                else -> ApiResult.Success(response.body())
             }
         } catch (e: Exception) {
             ApiResult.Error.Transport(e)

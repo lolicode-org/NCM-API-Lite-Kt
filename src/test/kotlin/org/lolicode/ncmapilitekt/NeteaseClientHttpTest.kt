@@ -2,6 +2,7 @@ package org.lolicode.ncmapilitekt
 
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
+import org.lolicode.ncmapilitekt.api.expandShortUrl
 import org.lolicode.ncmapilitekt.model.ApiResult
 import java.net.InetSocketAddress
 import java.net.URI
@@ -42,6 +43,42 @@ internal class NeteaseClientHttpTest {
             val strResult = execAsString.invoke(client, request)
             val strErr = assertIs<ApiResult.Error.Business>(strResult)
             assertEquals(429, strErr.code)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `maps HTTP 503 to Business 503 and short url expansion surfaces 429 and blocks external redirects`(): Unit = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/503") { exchange ->
+            val body = "<html>Service Unavailable</html>".toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(503, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.createContext("/short-429") { exchange ->
+            exchange.sendResponseHeaders(429, -1)
+            exchange.close()
+        }
+        server.createContext("/short-evil") { exchange ->
+            exchange.responseHeaders.add("Location", "https://evil.example.com/steal")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            val baseUrl = "http://127.0.0.1:${server.address.port}"
+            val client = NeteaseClient()
+
+            val err503 = assertIs<ApiResult.Error.Business>(
+                client.eApiRequest(url = "$baseUrl/503", apiPath = "/api/v3/song/detail", params = emptyMap())
+            )
+            assertEquals(503, err503.code)
+
+            val short429 = assertIs<ApiResult.Error.Business>(client.expandShortUrl("$baseUrl/short-429"))
+            assertEquals(429, short429.code)
+
+            assertIs<ApiResult.Error.Transport>(client.expandShortUrl("$baseUrl/short-evil"))
         } finally {
             server.stop(0)
         }
