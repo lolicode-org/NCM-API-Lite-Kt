@@ -1,3 +1,4 @@
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import java.util.Locale.getDefault
 
 plugins {
@@ -26,6 +27,10 @@ java {
 kotlin {
     jvmToolchain(17)
     explicitApi()
+    compilerOptions {
+        apiVersion.set(KotlinVersion.KOTLIN_2_2)
+        languageVersion.set(KotlinVersion.KOTLIN_2_2)
+    }
 }
 
 publishing {
