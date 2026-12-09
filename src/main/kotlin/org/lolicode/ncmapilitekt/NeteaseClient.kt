@@ -215,7 +215,7 @@ public class NeteaseClient(
         }
     }
 
-    private fun resolveUserAgent(): String = (USER_AGENTS_MOBILE + USER_AGENTS_PC).random()
+    internal fun resolveUserAgent(): String = (USER_AGENTS_MOBILE + USER_AGENTS_PC).random()
 
     private companion object {
         val DEFAULT_COOKIES: Map<String, String> = mapOf(

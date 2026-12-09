@@ -65,6 +65,21 @@ internal class NeteaseClientHttpTest {
             exchange.sendResponseHeaders(302, -1)
             exchange.close()
         }
+        server.createContext("/short-song") { exchange ->
+            val ua = exchange.requestHeaders.getFirst("User-Agent")
+            if (ua.isNullOrBlank()) {
+                exchange.sendResponseHeaders(400, -1)
+            } else {
+                exchange.responseHeaders.add("Location", "https://y.music.163.com/m/song?id=12345")
+                exchange.sendResponseHeaders(302, -1)
+            }
+            exchange.close()
+        }
+        server.createContext("/short-port") { exchange ->
+            exchange.responseHeaders.add("Location", "https://music.163.com:8443/song?id=12345")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
         server.start()
         try {
             val baseUrl = "http://127.0.0.1:${server.address.port}"
@@ -79,6 +94,10 @@ internal class NeteaseClientHttpTest {
             assertEquals(429, short429.code)
 
             assertIs<ApiResult.Error.Transport>(client.expandShortUrl("$baseUrl/short-evil"))
+            assertIs<ApiResult.Error.Transport>(client.expandShortUrl("$baseUrl/short-port"))
+
+            val expanded = assertIs<ApiResult.Success<String>>(client.expandShortUrl("$baseUrl/short-song"))
+            assertEquals("https://y.music.163.com/m/song?id=12345", expanded.data)
         } finally {
             server.stop(0)
         }

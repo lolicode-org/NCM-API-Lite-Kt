@@ -1,5 +1,6 @@
 package org.lolicode.ncmapilitekt.api
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -15,7 +16,6 @@ import org.lolicode.ncmapilitekt.model.SongLyric
 import org.lolicode.ncmapilitekt.model.flatMap
 import org.lolicode.ncmapilitekt.model.map
 import java.net.URI
-import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 
@@ -198,6 +198,7 @@ internal suspend fun NeteaseClient.expandShortUrl(shortUrl: String): ApiResult<S
                 val request = HttpRequest.newBuilder()
                     .uri(current)
                     .timeout(requestTimeout)
+                    .header("User-Agent", resolveUserAgent())
                     .method("HEAD", HttpRequest.BodyPublishers.noBody())
                     .build()
                 val response = http.send(request, HttpResponse.BodyHandlers.discarding())
@@ -216,15 +217,25 @@ internal suspend fun NeteaseClient.expandShortUrl(shortUrl: String): ApiResult<S
                 val next = current.resolve(location)
                 val scheme = next.scheme?.lowercase()
                 val host = next.host?.lowercase()
-                if (scheme !in setOf("http", "https") || host == null || !isAllowedShortUrlRedirectHost(host)) {
+                if (scheme !in setOf("http", "https") ||
+                    next.userInfo != null ||
+                    next.port != -1 ||
+                    host == null ||
+                    !isAllowedShortUrlRedirectHost(host)
+                ) {
                     return@withContext ApiResult.Error.Transport(
                         IllegalArgumentException("Disallowed redirect target: $next"),
                         "Failed to expand short URL: $shortUrl",
                     )
                 }
                 current = next
+                if (!isShortUrl(current.toString())) {
+                    return@withContext ApiResult.Success(current.toString())
+                }
             }
             ApiResult.Success(current.toString())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ApiResult.Error.Transport(e, "Failed to expand short URL: $shortUrl")
         }
